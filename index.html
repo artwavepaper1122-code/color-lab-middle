@@ -74,6 +74,11 @@ label{display:block;font-size:.85rem;color:var(--sub);margin:12px 0 4px}
 .cc{display:inline-block;border:1px solid var(--warnline);background:var(--card);border-radius:8px;padding:0 8px;font-size:.78rem;font-weight:700;color:var(--blue);text-decoration:none}
 .fl{margin:8px 0;font-size:.9rem}
 .fl b{margin-right:6px}
+.qrbtn{border:2px solid var(--blue);color:var(--blue);background:var(--card);border-radius:12px;padding:10px 18px;font-weight:700;font-size:1rem;margin-left:6px}
+.qrbox{background:#fff;color:#222;border-radius:20px;padding:16px 18px;text-align:center;max-width:96vw;max-height:96vh;overflow:auto}
+.qrbox img{width:min(80vw,76vh);height:min(80vw,76vh);object-fit:contain;image-rendering:pixelated;background:#fff;display:block;margin:6px auto}
+.qrbox p{margin:6px 0 0;font-size:1.05rem;font-weight:700}
+.qrbox small{display:block;color:#666;font-size:.85rem;word-break:break-all;margin-top:2px}
 @media (max-width:720px){.hero{grid-template-columns:1fr}.gcols{grid-template-columns:1fr}.cover{min-height:150px;font-size:4rem}}
 </style>
 </head>
@@ -98,7 +103,8 @@ label{display:block;font-size:.85rem;color:var(--sub);margin:12px 0 4px}
 <p id="desc" style="margin:0"></p>
 <div class="infobox" id="infobox"></div>
 <div class="tagrow" id="tagrow"></div>
-<a class="start" id="startBtn" href="app.html">▶ 프로그램 시작</a> <button id="startEdit" class="hide" style="margin-left:6px">✏️ 시작 링크·글자 수정</button>
+<a class="start" id="startBtn" href="app.html">▶ 프로그램 시작</a> <button id="qrBtn" class="qrbtn hide">📱 QR 보여 주기</button>
+<div id="admQuick" class="hide" style="margin-top:8px"><button id="startEdit">✏️ 시작 링크·글자 수정</button> <button id="qrEdit">✏️ QR 이미지 등록·수정</button></div>
 <div class="mats" id="matsBox"><h3>수업 자료 받기</h3><div id="mats"></div></div>
 </div>
 </section>
@@ -121,6 +127,13 @@ label{display:block;font-size:.85rem;color:var(--sub);margin:12px 0 4px}
 <div class="fl" style="color:var(--sub)">계속 업데이트되고 있어요. 이 주소로 들어오시면 늘 최신판이 열려요. · 마지막 업데이트 <b id="upd" style="margin:0"></b></div>
 <div class="footadm"><button id="admOpen">⚙ 관리자</button></div>
 </main>
+
+<div id="qrModal" class="modal hide" style="z-index:85;background:rgba(0,0,0,.82)"><div class="qrbox">
+<button id="qrClose" type="button">✕ 닫기</button>
+<img id="qrImg" alt="QR 코드">
+<p>📱 휴대폰·태블릿 카메라로 QR을 찍어 보세요</p>
+<small id="qrUrl"></small>
+</div></div>
 
 <div id="editor" class="modal wide hide"><div class="box">
 <h2>✏️ 내용 수정하기</h2>
@@ -200,6 +213,7 @@ var DEFAULT={
  title:"나만의 색 연구소",
  subtitle:"삼원색으로 색을 만들고, 나만의 컬러칩에 이야기를 붙여요.",
  desc:"학생이 아크릴 물감 12색을 직접 섞어 보며 색의 원리를 익히는 프로그램이에요. 삼원색(CMYK)으로 목표색을 만드는 게임을 하고, 팔레트에서 색을 섞고, 나만의 색에 이름과 이야기를 붙여 컬러칩으로 저장해요. 마블링 섞기도 체험할 수 있어요.",
+ qrImage:"",
  info:[{k:"대상",v:"중1 ~ 중3"},{k:"추천 시기",v:"미술 · 색채 단원"},{k:"걸리는 시간",v:"45분 정도 (1차시)"},{k:"기기",v:"스마트폰 · 태블릿 · PC"}],
  tags:["색채","물감 섞기","삼원색","컬러칩","마블링","이름 짓기"],
  startLabel:"▶ 프로그램 시작",startUrl:"app.html",
@@ -217,6 +231,36 @@ var DEFAULT={
  maker:"신창중학교 미술",email:"",hubUrl:"",updated:"",pw:""
 };
 var DK="artlab_landing_draft",AK="artlab_admin",base=null,hasDraft=false;
+function safeImg(u){u=String(u||"").trim();if(/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(u))return u;return safeUrl(u)}
+function fileToDataUrl(f){
+  return new Promise(function(res,rej){
+    var r=new FileReader();
+    r.onerror=function(){rej(new Error("read"))};
+    r.onload=function(){
+      var im=new Image();
+      im.onerror=function(){rej(new Error("img"))};
+      im.onload=function(){
+        var m=900,sc=Math.min(1,m/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*sc)),h=Math.max(1,Math.round(im.height*sc));
+        var c=document.createElement("canvas");c.width=w;c.height=h;var x=c.getContext("2d");
+        x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);
+        var u=c.toDataURL("image/png");if(u.length>700000)u=c.toDataURL("image/jpeg",0.92);
+        res(u);
+      };
+      im.src=r.result;
+    };
+    r.readAsDataURL(f);
+  });
+}
+function openQr(){
+  var u=safeImg(base&&base.qrImage);
+  if(!u){if(isAdmin())openEditor("qrImage");return}
+  $("qrImg").src=u;$("qrUrl").textContent=location.href.split("#")[0].replace(/index\.html$/,"");
+  $("qrModal").classList.remove("hide");
+}
+$("qrBtn").addEventListener("click",openQr);
+$("qrClose").addEventListener("click",function(){$("qrModal").classList.add("hide")});
+$("qrModal").addEventListener("click",function(e){if(e.target===this)this.classList.add("hide")});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")$("qrModal").classList.add("hide")});
 function isAdmin(){try{return sessionStorage.getItem(AK)==="1"}catch(e){return false}}
 function setAdmin(v){try{if(v)sessionStorage.setItem(AK,"1");else sessionStorage.removeItem(AK)}catch(e){}}
 function getDraft(){try{var v=localStorage.getItem(DK);return v?JSON.parse(v):null}catch(e){return null}}
@@ -284,7 +328,9 @@ function render(d){
   var ab=$("admbar");ab.classList.toggle("hide",!isAdmin());
   $("admTxt").textContent=hasDraft?"✏️ 관리자 모드 · 고친 내용이 아직 다른 사람에게는 보이지 않아요. '저장 파일 만들기' → GitHub에 올리면 반영돼요.":"✏️ 관리자 모드";
   $("admOpen").classList.toggle("hide",isAdmin());
-  $("startEdit").classList.toggle("hide",!isAdmin());
+  $("admQuick").classList.toggle("hide",!isAdmin());
+  var qi=safeImg(d.qrImage);$("qrBtn").classList.toggle("hide",!qi&&!isAdmin());
+  $("qrBtn").textContent=qi?"📱 QR 보여 주기":"📱 QR 이미지 등록 필요";
 }
 $("gToggle").addEventListener("click",function(){var g=$("guide"),o=g.classList.toggle("hide");this.textContent=(o?"▶":"▼")+" 수업 안내"});
 
@@ -297,6 +343,7 @@ var SCHEMA=[
 ["title","제목","text"],["subtitle","한 줄 소개","text"],["desc","설명","area"],
 ["info","수업 정보 (대상 · 시기 · 시간 · 기기 등)","pairs"],["tags","태그 (쉼표로 구분)","csv"],
 ["startLabel","시작 버튼 글자","text"],["startUrl","시작 버튼 주소 (기본: app.html)","text"],
+["qrImage","QR 이미지 (학생에게 크게 보여 줄 QR · 이 페이지 주소로 만든 QR 이미지를 올려 주세요)","qr"],
 ["materials","수업 자료 (주소를 비워 두면 '준비 중'으로 보여요 · 🔒를 켜면 비밀번호가 필요해요)","mats"],
 ["feedbackUrl","의견 보내기 주소 (선택)","text"],
 ["cards","수업 안내 카드","cards"],["steps","수업 진행 순서 (한 줄에 하나)","lines"],
@@ -314,6 +361,19 @@ function openEditor(focusKey){
     else if(t==="area"){var a=document.createElement("textarea");a.value=v||"";box.appendChild(a);inputsByKey[k]=a;getters[k]=function(){return a.value.trim()}}
     else if(t==="csv"){var c=document.createElement("input");c.type="text";c.value=(v||[]).join(", ");box.appendChild(c);getters[k]=function(){return c.value.split(/[,，]/).map(function(x){return x.trim()}).filter(Boolean)}}
     else if(t==="lines"){var l=document.createElement("textarea");l.value=(v||[]).join("\n");l.style.minHeight="110px";box.appendChild(l);getters[k]=function(){return l.value.split("\n").map(function(x){return x.trim()}).filter(Boolean)}}
+    else if(t==="qr"){
+      var cur=v||"",prev=document.createElement("img");
+      prev.alt="";prev.style.cssText="max-width:170px;max-height:170px;display:none;margin:6px 0;image-rendering:pixelated;border:1px solid var(--line);border-radius:8px;background:#fff";
+      var file=document.createElement("input");file.type="file";file.accept="image/*";
+      var url=document.createElement("input");url.type="text";url.placeholder="또는 이미지 주소 (https://... 또는 저장소에 올린 파일 이름, 예: qr.png)";url.value=/^data:/.test(cur)?"":cur;url.style.marginTop="6px";
+      var clr=document.createElement("button");clr.type="button";clr.textContent="QR 이미지 지우기";clr.style.marginTop="6px";
+      var showPrev=function(){var u=safeImg(cur);prev.style.display=u?"block":"none";if(u)prev.src=u};
+      file.addEventListener("change",async function(){var f=file.files[0];if(!f)return;try{cur=await fileToDataUrl(f);url.value="";showPrev()}catch(e){uiAlert("이미지를 읽지 못했어요. 다른 파일로 해 주세요.")}});
+      url.addEventListener("input",function(){cur=url.value.trim();showPrev()});
+      clr.addEventListener("click",function(){cur="";url.value="";file.value="";showPrev()});
+      box.appendChild(prev);box.appendChild(file);box.appendChild(url);box.appendChild(clr);showPrev();
+      inputsByKey[k]=file;getters[k]=function(){return cur};
+    }
     else if(t==="pairs")getters[k]=listEditor(box,v,[{k:"k",ph:"항목"},{k:"v",ph:"내용"}],{});
     else if(t==="cards")getters[k]=listEditor(box,v,[{k:"t",ph:"제목"},{k:"d",ph:"설명"}],{});
     else if(t==="mats")getters[k]=listEditor(box,v,[{k:"label",ph:"자료 이름"},{k:"type",ph:"PPT/PDF"},{k:"url",ph:"자료 주소 (https://...)"},{k:"locked",ph:"🔒 비밀번호",check:true}],{});
@@ -328,6 +388,7 @@ async function collect(){
 }
 $("admEdit").addEventListener("click",function(){openEditor()});
 $("startEdit").addEventListener("click",function(){openEditor("startUrl")});
+$("qrEdit").addEventListener("click",function(){openEditor("qrImage")});
 $("edClose").addEventListener("click",function(){$("editor").classList.add("hide")});
 async function applyEdit(){
   try{base=await collect()}catch(e){uiAlert(e.message);return false}
